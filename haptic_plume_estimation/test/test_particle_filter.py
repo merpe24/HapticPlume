@@ -349,3 +349,37 @@ def test_configuration_is_validated():
         PlumeFilterConfig(n_particles=1)
     with pytest.raises(ValueError):
         PlumeFilterConfig(q=0.0)
+
+
+def test_mixed_with_no_gaps_and_no_spread_matches_gaussian():
+    """
+    Mixed likelihood with P_m = 0, sigma% = 0, z_th = 0 is the same as Gaussian.
+
+    With z_th = 0 every reading takes the hit branch, log(1 - 0) = 0 and the bell
+    width collapses to r, so the swithced-on path must be the same as default
+    """
+    path = crosswind_raster()[:30]
+    z = true_measurements(path)
+    pf_gauss = make_filter(seed=7)
+    pf_mixed = make_filter(seed=7, likelihood='mixed', p_miss=0.0,
+                           sigma_pct=0.0, z_th=0.0)
+    for point, measurement in zip(path, z):
+        pf_gauss.update(point, measurement)
+        pf_mixed.update(point, measurement)
+    np.testing.assert_allclose(pf_mixed.mmse, pf_gauss.mmse, rtol=1e-12)
+
+
+def test_mixed_likelihood_actually_changes_the_belief():
+    """
+    Likelihood changed to 'mixed'.
+
+    Guards the test above, which would also pass if the awitch were ignored.
+    """
+    path = crosswind_raster()[:30]
+    z = true_measurements(path)
+    pf_gauss = make_filter(seed=7)
+    pf_mixed = make_filter(seed=7, likelihood='mixed')
+    for point, measurement in zip(path, z):
+        pf_gauss.update(point, measurement)
+        pf_mixed.update(point, measurement)
+    assert not np.allclose(pf_mixed.mmse, pf_gauss.mmse)

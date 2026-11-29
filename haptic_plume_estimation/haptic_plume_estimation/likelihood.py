@@ -54,7 +54,7 @@ def mixed_log_likelihood(z, g, r, p_miss, sigma_pct, z_th):
     Formula:
     - sigma = √((g * sigma_pct)^2 + r^2)
     - Miss (in gap) = Pm + (1 - Pm) * Phi(u)
-    - Hit (in gas) = (1 - Pm) * (1/r√2pi) * e^-(z-g)^2/(2*sigma^2)
+    - Hit (in gas) = (1 - Pm) * (1/sigma√2pi) * e^-(z-g)^2/(2*sigma^2)
 
     :param z: compensated readings [kg/m^3]
     :param g: (N,) predictions of each particle [kg/m^3]

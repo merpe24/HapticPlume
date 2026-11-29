@@ -37,6 +37,8 @@ from dataclasses import dataclass, field
 
 from haptic_plume_core.plume_model import concentration, N_PLUME_PARAMS
 
+from haptic_plume_estimation.likelihood import mixed_log_likelihood
+
 import numpy as np
 
 # Belief status values, mirrored by haptic_plume_interfaces/BeliefSummary.
@@ -111,6 +113,14 @@ class PlumeFilterConfig:
     diverged_sigma_fraction: float = 0.9
     diverged_collapse_limit: int = 5
 
+    # Mixed likelihood
+    # The three values below are only read when likelihood == 'mixed'.
+    # The numbers are placeholders for now
+    likelihood: str = 'gaussian'
+    p_miss: float = 0.4
+    sigma_pct: float = 0.5
+    z_th: float = 0.045
+
     def __post_init__(self):
         """Validate shapes and ranges once, at construction."""
         self.bounds = np.asarray(self.bounds, dtype=float)
@@ -127,6 +137,12 @@ class PlumeFilterConfig:
             raise ValueError('n_particles must be at least 2')
         if self.q <= 0.0:
             raise ValueError('q must be positive')
+        if self.likelihood not in ('gaussian', 'mixed'):
+            raise ValueError("likelihood must be gaussian' or 'mixed'")
+        if not 0.0 <= self.p_miss < 1.0:
+            raise ValueError('p_miss must be in [0, 1)')
+        if self.sigma_pct < 0.0:
+            raise ValueError('sigma_pct must be non-negative')
 
 
 class PlumeParticleFilter:
@@ -215,10 +231,15 @@ class PlumeParticleFilter:
         r = max(self.config.q * sigma_norm / self._sigma_norm_max, 1e-12)
         self._likelihood_sigma = r
 
-        # 5. Weight update in log space, Eq. (9), then normalize.
+        # 5. Weight update in log space, Eq. (9), or the mixed likelihood,
+        #  then normalize.
         log_w = np.log(np.maximum(self.weights, 1e-300))
-        log_w -= 0.5 * ((z_u - g) / r) ** 2
-        log_w -= np.log(r * np.sqrt(2.0 * np.pi))
+        if self.config.likelihood == 'mixed':
+            log_w += mixed_log_likelihood(z_u, g, r, self.config.p_miss,
+                                          self.config.sigma_pct, self.config.z_th)
+        else:
+            log_w -= 0.5 * ((z_u - g) / r) ** 2
+            log_w -= np.log(r * np.sqrt(2.0 * np.pi))
         self._normalize_from_log(log_w)
 
         # 6. Effective sample size before resampling, then systematic resample.
