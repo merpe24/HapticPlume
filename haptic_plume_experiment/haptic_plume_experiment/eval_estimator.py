@@ -144,6 +144,11 @@ class EvalConfig:
     gas_model: str = 'plume'        # 'plume' (Phase A) | 'puff' (puff_model.py)
     meander_sigma_deg: float = 15.0  # puff mode: typical wind swing [deg]; 0 = steady
     meander_tau: float = 10.0       # puff mode: how long one swing lasts [s]
+    # Likelihood. Defaults come from PlumeFilterCongig
+    likelihood: str = 'gaussian'    # 'gaussian' | 'mixed'
+    p_miss: float = PlumeFilterConfig.p_miss
+    sigma_pct: float = PlumeFilterConfig.sigma_pct
+    z_th: float = PlumeFilterConfig.z_th
 
     def filter_config(self):
         """
@@ -158,7 +163,11 @@ class EvalConfig:
         return PlumeFilterConfig(n_particles=self.n_particles, q=self.q,
                                  sigma_c=self.sigma_c,
                                  d_cluster=self.d_cluster,
-                                 process_sigma=sigma)
+                                 process_sigma=sigma,
+                                 likelihood=self.likelihood,
+                                 p_miss=self.p_miss,
+                                 sigma_pct=self.sigma_pct,
+                                 z_th=self.z_th)
 
     @property
     def sensor_dt(self):
@@ -1339,6 +1348,18 @@ def main(args=None):
     parser.add_argument('--sigma-fluct', type=float,
                         default=EvalConfig.sigma_fluct,
                         help='lognormal sensor flicker [-]; 0 = off')
+    parser.add_argument('--likelihood', default='gaussian',
+                        choices=('gaussian', 'mixed'),
+                        help="'mixed' scores gaps of gas as possible misses")
+    parser.add_argument('--p-miss', type=float,
+                        default=EvalConfig.p_miss,
+                        help='mixed: chance of a gap inside the gas [-]')
+    parser.add_argument('--sigma-pct', type=float,
+                        default=EvalConfig.sigma_pct,
+                        help='mixed: hit spread as a fraction of g [-]')
+    parser.add_argument('--z-th', type=float,
+                        default=EvalConfig.z_th,
+                        help='mixed: below this a reading is a miss [kg/m^3]')
     parsed = parser.parse_args(args)
 
     segments = (load_pipe_segments(parsed.obstacles_file)
@@ -1362,9 +1383,16 @@ def main(args=None):
 
     config = replace(config, gas_model=parsed.gas_model,
                      meander_sigma_deg=parsed.meander_deg,
-                     sigma_fluct=parsed.sigma_fluct)
+                     sigma_fluct=parsed.sigma_fluct,
+                     likelihood=parsed.likelihood,
+                     p_miss=parsed.p_miss,
+                     sigma_pct=parsed.sigma_pct,
+                     z_th=parsed.z_th)
     if parsed.gas_model == 'puff':
         print('Puff gas (meandering) -- NOT the Phase A baseline.')
+    if parsed.likelihood == 'mixed':
+        print(f'Mixed likelihood (P_m {parsed.p_miss}, sigma% {parsed.sigma_pct}, '
+              f'z_th {parsed.z_th}) -- NOT the Phase A baseline.')
 
     if parsed.study in ('suite', 'both'):
         grouped = _run_grouped(sources, trials, parsed.seed, config, pipes,
